@@ -1,0 +1,8 @@
+model,fit_seconds,file,size_bytes
+dummy,0.1239517000503838,dummy.joblib,730
+logistic_regression,1.209388199960813,logistic_regression.joblib,2043
+logistic_regression_smote,1.730441699968651,logistic_regression_smote.joblib,90000
+random_forest,90.84441010002047,random_forest.joblib,319941
+random_forest_smote,98.37676290003583,random_forest_smote.joblib,1823408
+logistic_regression_smote_optimized,1.5459986999630928,logistic_regression_smote_optimized.joblib,90001
+random_forest_smote_optimized,50.79466720018536,random_forest_smote_optimized.joblib,569871
