@@ -1,0 +1,8 @@
+model,tn,fp,fn,tp
+random_forest_smote_optimized,56645,6,22,73
+random_forest_smote,56643,8,23,72
+random_forest,56649,2,24,71
+logistic_regression_smote_optimized,56614,37,20,75
+logistic_regression_smote,56537,114,18,77
+logistic_regression,56641,10,39,56
+dummy,56651,0,95,0

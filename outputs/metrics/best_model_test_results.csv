@@ -1,0 +1,2 @@
+model,accuracy,precision,recall,f1,average_precision,roc_auc,specificity,false_positive_rate,false_negative_rate,tn,fp,fn,tp,test_size,fraud_count,alerts_count,is_selected
+random_forest_smote_optimized,0.9995065731505305,0.9240506329113924,0.7684210526315789,0.8390804597701149,0.8122405395152099,0.972333930092747,0.999894088365607,0.00010591163439303807,0.23157894736842105,56645,6,22,73,56746,95,79,True
