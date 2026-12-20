@@ -1,0 +1,14 @@
+Indicateur,Valeur
+Nombre de transactions,284807.0
+Nombre de variables,31.0
+Variables explicatives,30.0
+Valeurs manquantes,0.0
+Doublons,1081.0
+Transactions normales,284315.0
+Transactions frauduleuses,492.0
+Taux de fraude (%),0.1727485630620034
+Ratio de desequilibre,577.8760162601626
+Montant moyen,88.34961925093134
+Montant median,22.0
+Montant maximal,25691.16
+Duree en heures,47.99777777777778

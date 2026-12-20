@@ -1,0 +1,11 @@
+{
+  "selected_model": "random_forest_smote_optimized",
+  "selection_source": "Phase 04 - Cross-validation",
+  "test_size": 56746,
+  "fraud_count": 95,
+  "models_evaluated": 7,
+  "retrained_on_test": false,
+  "optimized_on_test": false,
+  "threshold_optimized_on_test": false,
+  "best_model_sha256": "068cce90870b295fc22161b1df204c87389977aded2b9166da616b90e7e679ce"
+}

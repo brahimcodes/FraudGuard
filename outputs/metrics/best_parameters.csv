@@ -1,0 +1,3 @@
+model,base_model,parameters
+logistic_regression_smote_optimized,logistic_regression_smote,"{""model__alpha"": 10.0, ""smote__sampling_strategy"": 0.05}"
+random_forest_smote_optimized,random_forest_smote,"{""model__max_depth"": 12, ""model__min_samples_leaf"": 4, ""model__n_estimators"": 40, ""smote__sampling_strategy"": 0.05}"

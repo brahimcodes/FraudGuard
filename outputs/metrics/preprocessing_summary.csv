@@ -1,0 +1,12 @@
+Indicateur,Valeur
+Transactions initiales,284807.0
+Doublons supprimés,1081.0
+Transactions nettoyées,283726.0
+Variables explicatives,30.0
+Taille Train,226980.0
+Taille Test,56746.0
+Fraudes Train avant SMOTE,378.0
+Fraudes Test,95.0
+Taille Train après SMOTE,453204.0
+Observations synthétiques,226224.0
+Taux de fraude Train après SMOTE (%),50.0
