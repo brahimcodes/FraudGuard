@@ -8,3 +8,4 @@ streamlit
 joblib
 jupyter
 pytest
+streamlit==1.68.0
