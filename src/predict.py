@@ -1,8 +1,6 @@
-
-"""
-FraudGuard - Module de prediction des transactions suspectes.
-"""
-
+"""Prédiction FraudGuard : validation des entrées et utilisation du pipeline sauvegardé."""
+import csv
+import io
 from pathlib import Path
 
 import joblib
@@ -11,130 +9,121 @@ import pandas as pd
 
 from src.feature_engineering import RAW_FEATURES
 
-
-# Chemin du modele sauvegarde
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "best_model.joblib"
+MAX_BYTES = 50 * 1024 * 1024
+MAX_ROWS = 100_000
 
 
-def load_model(model_path=DEFAULT_MODEL_PATH):
-    """
-    Charge le pipeline deja entraine.
-    Aucun nouvel entrainement n'est effectue.
-    """
-    model_path = Path(model_path)
+def validate_transactions(frame):
+    """Renvoie uniquement les variables brutes, dans l'ordre attendu."""
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError("Un DataFrame est attendu.")
+    if frame.empty:
+        raise ValueError("Aucune transaction dans le fichier.")
+    if len(frame) > MAX_ROWS:
+        raise ValueError(f"Maximum : {MAX_ROWS:,} transactions par analyse.")
+    if not frame.columns.is_unique:
+        raise ValueError("Le fichier contient des colonnes dupliquées.")
 
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"Modele introuvable : {model_path}"
-        )
-
-    return joblib.load(model_path)
-
-
-def validate_transactions(data):
-    """
-    Verifie la structure et la qualite des transactions.
-    Les donnees doivent contenir les 30 variables originales.
-    """
-
-    if not isinstance(data, pd.DataFrame):
-        raise TypeError("Les donnees doivent etre un DataFrame pandas.")
-
-    if data.empty:
-        raise ValueError("Le fichier ne contient aucune transaction.")
-
-    if not data.columns.is_unique:
-        raise ValueError("Le fichier contient des colonnes dupliquees.")
-
-    missing = set(RAW_FEATURES) - set(data.columns)
-    extra = set(data.columns) - set(RAW_FEATURES)
-
+    missing = [c for c in RAW_FEATURES if c not in frame.columns]
+    extra = [c for c in frame.columns if c not in [*RAW_FEATURES, "Class"]]
     if missing:
-        raise ValueError(
-            f"Colonnes manquantes : {sorted(missing)}"
-        )
-
+        raise ValueError("Colonnes manquantes : " + ", ".join(missing))
     if extra:
-        raise ValueError(
-            f"Colonnes supplementaires ou invalides : {sorted(extra)}"
-        )
+        raise ValueError("Colonnes inattendues : " + ", ".join(map(str, extra)))
 
-    # Respecter l'ordre des variables attendu
-    data = data[RAW_FEATURES].copy()
+    try:
+        X = frame.loc[:, RAW_FEATURES].apply(pd.to_numeric, errors="raise")
+        X = X.astype("float64")
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("Les variables explicatives doivent être numériques.") from exc
 
-    # Conversion en valeurs numeriques
-    for column in RAW_FEATURES:
-        data[column] = pd.to_numeric(
-            data[column],
-            errors="raise"
-        )
+    if not np.isfinite(X.to_numpy()).all():
+        raise ValueError("Valeurs manquantes ou infinies détectées.")
+    if (X[["Time", "Amount"]] < 0).any().any():
+        raise ValueError("Time et Amount doivent être positifs ou nuls.")
 
-    # Verifier les valeurs manquantes
-    if data.isnull().any().any():
-        raise ValueError("Des valeurs manquantes ont ete detectees.")
+    if "Class" in frame.columns:
+        labels = pd.to_numeric(frame["Class"], errors="coerce")
+        if not labels.isin([0, 1]).all():
+            raise ValueError("La colonne facultative Class doit contenir 0 ou 1.")
 
-    # Verifier les valeurs infinies
-    if not np.isfinite(data.to_numpy(dtype=float)).all():
-        raise ValueError("Des valeurs infinies ou invalides ont ete detectees.")
-
-    # Verifier les valeurs negatives interdites
-    if (data["Amount"] < 0).any():
-        raise ValueError("Les montants negatifs sont interdits.")
-
-    if (data["Time"] < 0).any():
-        raise ValueError("Les temps negatifs sont interdits.")
-
-    return data
+    return X
 
 
-def predict_transactions(data, model=None, threshold=0.5):
-    """
-    Effectue les predictions sur de nouvelles transactions.
+def read_transactions_csv(content):
+    """Lit un CSV UTF-8 séparé par des virgules sans masquer les doublons d'en-tête."""
+    if not content:
+        raise ValueError("Le fichier est vide.")
+    if len(content) > MAX_BYTES:
+        raise ValueError("Taille maximale du fichier : 50 Mio.")
+    try:
+        decoded = content.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Utilisez un fichier CSV encodé en UTF-8.") from exc
+    if "\x00" in decoded:
+        raise ValueError("Le fichier contient des caractères invalides.")
 
-    Retourne les donnees originales avec :
-    - Prediction : 0 = normale, 1 = suspecte
-    - Fraud_Score : probabilite estimee de la classe 1
-    - Status : interpretation de la prediction
-    """
+    try:
+        reader = csv.reader(io.StringIO(decoded), strict=True)
+        header = next(reader, [])
+        if not header:
+            raise ValueError("En-tête CSV absent.")
+        if len(header) != len(set(header)):
+            raise ValueError("Le fichier contient des colonnes dupliquées.")
+        count = 0
+        for row in reader:
+            if not row:
+                continue
+            if len(row) != len(header):
+                raise ValueError(f"Ligne CSV {reader.line_num} : nombre de champs incorrect.")
+            count += 1
+            if count > MAX_ROWS:
+                raise ValueError(f"Maximum : {MAX_ROWS:,} transactions par analyse.")
+        frame = pd.read_csv(io.StringIO(decoded), on_bad_lines="error")
+    except (csv.Error, pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+        raise ValueError("Le format CSV est invalide.") from exc
 
-    if not 0 <= threshold <= 1:
-        raise ValueError("Le seuil doit etre compris entre 0 et 1.")
+    validate_transactions(frame)
+    return frame
 
-    # Charger le modele si aucun modele n'est fourni
-    if model is None:
-        model = load_model()
 
-    # Valider les donnees
-    X = validate_transactions(data)
+def load_model(path):
+    """Charge uniquement le modèle local de confiance créé pendant la phase 04."""
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Modèle introuvable : {path}")
+    model = joblib.load(path)
+    if not callable(getattr(model, "predict", None)) or not callable(
+        getattr(model, "predict_proba", None)
+    ):
+        raise ValueError("Le fichier ne contient pas un classifieur compatible.")
+    classes = np.asarray(getattr(model, "classes_", []))
+    if classes.shape != (2,) or set(classes.tolist()) != {0, 1}:
+        raise ValueError("Le modèle doit représenter les classes binaires 0 et 1.")
+    return model
 
-    # Prediction du modele
-    predictions = model.predict(X)
 
-    # Calcul des scores de probabilite
-    if not hasattr(model, "predict_proba"):
-        raise TypeError("Le modele ne permet pas de calculer les probabilites.")
+def predict_transactions(model, frame):
+    """Prédit sans fit(), sans rééquilibrage et sans modification des entrées."""
+    X = validate_transactions(frame)
+    classes = np.asarray(model.classes_)
+    if classes.shape != (2,) or set(classes.tolist()) != {0, 1}:
+        raise ValueError("Classes du modèle incompatibles.")
 
-    probabilities = model.predict_proba(X)
+    predictions = np.asarray(model.predict(X))
+    probabilities = np.asarray(model.predict_proba(X), dtype=float)
+    if predictions.shape != (len(X),) or not np.isin(predictions, [0, 1]).all():
+        raise ValueError("Prédictions invalides.")
+    if probabilities.shape != (len(X), 2):
+        raise ValueError("Dimensions des scores invalides.")
+    scores = probabilities[:, int(np.flatnonzero(classes == 1)[0])]
+    if not np.isfinite(scores).all() or ((scores < 0) | (scores > 1)).any():
+        raise ValueError("Scores de risque invalides.")
 
-    if 1 not in model.classes_:
-        raise ValueError("La classe positive 1 est absente du modele.")
-
-    fraud_class_index = list(model.classes_).index(1)
-    fraud_scores = probabilities[:, fraud_class_index]
-
-    # Construire les resultats
-    results = X.copy()
-
-    results["Prediction"] = (
-        fraud_scores >= threshold
-    ).astype(int)
-
-    results["Fraud_Score"] = fraud_scores
-
-    results["Status"] = results["Prediction"].map({
-        0: "Normale",
-        1: "Suspecte"
-    })
-
-    return results
+    result = X.copy()
+    if "Class" in frame.columns:
+        result["Class"] = pd.to_numeric(frame["Class"]).astype(int)
+    result["Prediction"] = predictions.astype(int)
+    result["Score_risque"] = scores
+    result["Statut"] = np.where(predictions == 1, "Suspecte", "Normale")
+    return result
